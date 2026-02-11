@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Baccarat AI PRO</title>
+
+<style>
+body{
+    margin:0;
+    font-family:Segoe UI;
+    background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    color:white;
+    text-align:center;
+}
+
+.container{
+    max-width:650px;
+    margin:auto;
+    padding:15px;
+}
+
+h1{margin-top:10px;}
+
+.buttons{display:flex;margin-top:10px;}
+button{
+    flex:1;
+    margin:5px;
+    padding:15px;
+    font-size:18px;
+    border:none;
+    border-radius:12px;
+    cursor:pointer;
+    font-weight:bold;
+}
+.btnP{background:#2196F3;color:white;}
+.btnB{background:#F44336;color:white;}
+.btnUndo{background:#888;}
+.btnClear{background:#555;}
+
+.history{
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:center;
+    margin-top:10px;
+}
+
+.circle{
+    width:28px;height:28px;border-radius:50%;
+    margin:3px;font-size:13px;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:bold;
+}
+.P{background:#2196F3;}
+.B{background:#F44336;}
+
+.resultBox{
+    margin-top:15px;
+    padding:15px;
+    border-radius:12px;
+    background:rgba(255,255,255,0.1);
+}
+
+canvas{
+    background:white;
+    border-radius:8px;
+    margin-top:15px;
+}
+.scoreBox{
+    display:flex;
+    justify-content:space-around;
+    margin-top:10px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+<h1>🔥 Baccarat AI PRO</h1>
+
+<div class="history" id="history"></div>
+
+<div class="buttons">
+<button class="btnP" onclick="addResult('P')">PLAYER</button>
+<button class="btnB" onclick="addResult('B')">BANKER</button>
+</div>
+
+<div class="buttons">
+<button class="btnUndo" onclick="undo()">ย้อนกลับ</button>
+<button class="btnClear" onclick="clearAll()">รีเซ็ต</button>
+</div>
+
+<div class="resultBox">
+<h2 id="prediction">รอข้อมูล...</h2>
+<p id="confidence"></p>
+<p id="trend"></p>
+<p id="reverseStatus"></p>
+
+<div class="scoreBox">
+<div>🤖 AI Score: <span id="aiScore">0</span></div>
+<div>🧠 Human Score: <span id="humanScore">0</span></div>
+</div>
+</div>
+
+<canvas id="bigRoad" width="600" height="300"></canvas>
+
+</div>
+
+<script>
+let history = localStorage.getItem("baccarat_history") || "";
+let aiScore=0, humanScore=0;
+let wrongStreak=0;
+
+renderHistory();
+drawBigRoad();
+analyze();
+
+// เพิ่มผล
+function addResult(val){
+    history+=val;
+    localStorage.setItem("baccarat_history",history);
+    checkScore(val);
+    renderHistory();
+    drawBigRoad();
+    analyze();
+}
+
+// ย้อนกลับ
+function undo(){
+    history=history.slice(0,-1);
+    localStorage.setItem("baccarat_history",history);
+    renderHistory();
+    drawBigRoad();
+    analyze();
+}
+
+// รีเซ็ต
+function clearAll(){
+    history="";
+    aiScore=0;
+    humanScore=0;
+    wrongStreak=0;
+    localStorage.removeItem("baccarat_history");
+    renderHistory();
+    drawBigRoad();
+    analyze();
+}
+
+// แสดงประวัติวงกลม
+function renderHistory(){
+    const div=document.getElementById("history");
+    div.innerHTML="";
+    for(let c of history){
+        const el=document.createElement("div");
+        el.className="circle "+c;
+        el.innerText=c;
+        div.appendChild(el);
+    }
+}
+
+// Markov
+function predictMarkov(seq){
+    if(seq.length<2) return ["P",0.5];
+    let t={P:{P:0,B:0},B:{P:0,B:0}};
+    for(let i=0;i<seq.length-1;i++){
+        t[seq[i]][seq[i+1]]++;
+    }
+    let last=seq.slice(-1);
+    let total=t[last].P+t[last].B;
+    if(total===0) return ["P",0.5];
+    let pProb=t[last].P/total;
+    let bProb=t[last].B/total;
+    return pProb>bProb?["P",pProb]:["B",bProb];
+}
+
+// Simulation 1000 รอบ
+function simulate(seq,steps=1000){
+    let pCount=0,bCount=0;
+    for(let i=0;i<steps;i++){
+        let [pred,_]=predictMarkov(seq);
+        if(pred==="P") pCount++;
+        else bCount++;
+    }
+    return pCount>bCount?["P",pCount/steps]:["B",bCount/steps];
+}
+
+// แนวโน้ม
+function detectTrend(seq){
+    if(seq.length<4) return "ยังไม่ชัด";
+    let last4=seq.slice(-4);
+    if(last4==="PPPP") return "Momentum P";
+    if(last4==="BBBB") return "Momentum B";
+    return "ปกติ";
+}
+
+// วิเคราะห์
+function analyze(){
+    if(history.length<2) return;
+
+    let [markovPred,markovConf]=predictMarkov(history);
+    let [simPred,simConf]=simulate(history,1000);
+
+    let finalPred=simPred;
+    let finalConf=(markovConf+simConf)/2;
+
+    // Reverse อัตโนมัติ
+    if(wrongStreak>=3){
+        finalPred= finalPred==="P"?"B":"P";
+        document.getElementById("reverseStatus").innerText="⚠️ Reverse Mode ทำงาน";
+    }else{
+        document.getElementById("reverseStatus").innerText="";
+    }
+
+    document.getElementById("prediction").innerHTML=
+        "🔮 ทำนาย: <b style='font-size:28px;color:"+
+        (finalPred==="P"?"#2196F3":"#F44336")+"'>"+finalPred+"</b>";
+
+    document.getElementById("confidence").innerText=
+        "ความมั่นใจ: "+(finalConf*100).toFixed(1)+"% | แนวโน้ม: "+detectTrend(history);
+}
+
+// ตรวจคะแนน AI vs Human
+function checkScore(actual){
+    if(history.length<2) return;
+
+    let [pred,_]=predictMarkov(history.slice(0,-1));
+    if(pred===actual){
+        aiScore++;
+        wrongStreak=0;
+    }else{
+        wrongStreak++;
+    }
+
+    document.getElementById("aiScore").innerText=aiScore;
+    document.getElementById("humanScore").innerText=history.length-aiScore;
+}
+
+// วาด Big Road
+function drawBigRoad(){
+    const canvas=document.getElementById("bigRoad");
+    const ctx=canvas.getContext("2d");
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    let col=0,row=0;
+    let last=null;
+
+    for(let i=0;i<history.length;i++){
+        let c=history[i];
+        if(c!==last){
+            col++;
+            row=0;
+        }else{
+            row++;
+        }
+
+        ctx.beginPath();
+        ctx.arc(col*25,20+row*25,10,0,2*Math.PI);
+        ctx.fillStyle=c==="P"?"#2196F3":"#F44336";
+        ctx.fill();
+        last=c;
+    }
+}
+</script>
+</body>
+</html>
